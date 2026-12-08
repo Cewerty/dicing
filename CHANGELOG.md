@@ -6,6 +6,14 @@
 
 <!-- version list -->
 
+## v0.5.0 (2026-12-08)
+
+### Features
+
+- **parser**: Apply configurable dice notation limits
+  ([`b0885c6`](https://github.com/Cewerty/dicing/commit/b0885c64409fd94c8d35f925c0b3dcd9c34974bc))
+
+
 ## v0.4.0 (2026-11-18)
 
 ### Bug Fixes
