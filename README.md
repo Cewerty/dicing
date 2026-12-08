@@ -12,15 +12,15 @@
 | src/dicing/aliases/dice\_pool\_aliases.py          |        3 |        0 |    100% |           |
 | src/dicing/cli.py                                  |       54 |        0 |    100% |           |
 | src/dicing/dice.py                                 |      248 |        0 |    100% |           |
-| src/dicing/exceptions.py                           |       14 |        0 |    100% |           |
+| src/dicing/exceptions.py                           |       20 |        0 |    100% |           |
 | src/dicing/strategies/\_\_init\_\_.py              |        9 |        0 |    100% |           |
 | src/dicing/strategies/dice\_strategies.py          |       63 |        0 |    100% |           |
 | src/dicing/utils/\_\_init\_\_.py                   |        1 |        0 |    100% |           |
 | src/dicing/utils/context\_managers/\_\_init\_\_.py |        4 |        0 |    100% |           |
 | src/dicing/utils/context\_managers/dice\_base.py   |       56 |        0 |    100% |           |
 | src/dicing/utils/parser/\_\_init\_\_.py            |        5 |        0 |    100% |           |
-| src/dicing/utils/parser/dice\_parser.py            |      150 |        5 |     97% |155, 185, 285, 291, 326 |
-| **TOTAL**                                          |  **649** |    **7** | **99%** |           |
+| src/dicing/utils/parser/dice\_parser.py            |      181 |        5 |     97% |156, 186, 319, 325, 361 |
+| **TOTAL**                                          |  **686** |    **7** | **99%** |           |
 
 
 ## Setup coverage badge
