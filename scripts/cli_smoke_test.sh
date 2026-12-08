@@ -5,7 +5,7 @@
 #
 # Usage:
 #   uv build && bash scripts/cli_smoke_test.sh     # newest wheel from dist/
-#   bash scripts/cli_smoke_test.sh --testpypi 0.4.0  # the release published on TestPyPI
+#   bash scripts/cli_smoke_test.sh --testpypi 0.5.0  # the release published on TestPyPI
 set -euo pipefail
 
 mode=wheel
@@ -88,5 +88,17 @@ set +e
 code=$?
 set -e
 check "invalid notation exit code" "2" "$code"
+
+"$bin/python" - <<'PY'
+from dicing import DiceLimitError, parse_dice_notation
+
+try:
+    parse_dice_notation("101d6")
+except DiceLimitError as error:
+    assert (error.limit, error.actual, error.maximum) == ("max_dice_per_group", 101, 100)
+else:
+    raise AssertionError("The installed parser accepted a group above its default limit")
+PY
+echo "smoke: ok   public parser limit"
 
 echo "smoke: all checks passed"

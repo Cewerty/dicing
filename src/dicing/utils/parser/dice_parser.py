@@ -30,7 +30,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, replace
 from typing import Final
 
 from lark import Lark, Token, Transformer, v_args
@@ -38,6 +38,7 @@ from lark.exceptions import VisitError
 
 from ...aliases import create_dice
 from ...dice import DicePool, drop_highest_rolls, drop_lowest_rolls, keep_highest_rolls, keep_lowest_rolls
+from ...exceptions import DiceLimitError
 from ...strategies import RandomStrategy
 
 # A keep/drop operation: notation code ("kh", "kl", "dh", "dl") and amount.
@@ -226,19 +227,45 @@ class ParsedRoll:
         return self.roll_detailed().total
 
 
+@dataclass(frozen=True, slots=True)
+class _ParserLimits:
+    max_dice_per_group: int
+    max_total_dice: int
+    max_sides: int
+    max_groups: int
+    max_modifier_abs: int
+
+    def __post_init__(self) -> None:
+        for field in fields(self):
+            value = getattr(self, field.name)
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise TypeError(f"{field.name} must be an integer")
+            if value < 0:
+                raise ValueError(f"{field.name} must be non-negative")
+
+    def check(self, limit: str, actual: int) -> None:
+        maximum = getattr(self, limit)
+        if actual > maximum:
+            raise DiceLimitError(limit, actual, maximum)
+
+
 class DiceTransformationEngine:
     """Builds :class:`ParsedRoll` objects from values extracted by :class:`DiceTransformer`."""
 
-    def __init__(self, random_strategy: RandomStrategy | None = None) -> None:
+    def __init__(self, random_strategy: RandomStrategy | None, limits: _ParserLimits) -> None:
         """
         Initialize the engine.
 
         Args:
         ----
             random_strategy: Random strategy for every created die; library default if None
+            limits: Inclusive limits for this expression
 
         """
         self._random_strategy = random_strategy
+        self._limits = limits
+        self._total_dice = 0
+        self._groups = 0
 
     def process_dice_expr(self, count: int | None, sides: int, keep_drop: list[KeepDrop]) -> ParsedRoll:
         """
@@ -249,17 +276,24 @@ class DiceTransformationEngine:
             ValueError: If the number of dice is not positive
             DiceInvalidSidesError: If the die has fewer than 2 sides
             DiceInvalidAmountError: If keep/drop amounts don't fit the number of dice
+            DiceLimitError: If the group would exceed a parser limit
 
         """
         count = 1 if count is None else count
         if count < 1:
             raise ValueError(f"Number of dice must be positive, got {count}")
+        self._limits.check("max_dice_per_group", count)
+        self._limits.check("max_sides", sides)
+        self._limits.check("max_groups", self._groups + 1)
+        self._limits.check("max_total_dice", self._total_dice + count)
+        self._groups += 1
+        self._total_dice += count
         pool = DicePool([create_dice(1, sides, random_strategy=self._random_strategy) for _ in range(count)])
         return ParsedRoll((DiceGroup(pool, tuple(keep_drop)),), 0)
 
-    @staticmethod
-    def process_modifier(value: int) -> ParsedRoll:
+    def process_modifier(self, value: int) -> ParsedRoll:
         """Build an integer term such as the ``3`` in ``2d6+3``."""
+        self._limits.check("max_modifier_abs", abs(value))
         return ParsedRoll((), value)
 
     def process_expr(self, items: list[ParsedRoll | str]) -> ParsedRoll:
@@ -299,17 +333,18 @@ def _amount(value: Token | None) -> int:
 class DiceTransformer(Transformer[Token, ParsedRoll]):
     """Lark transformer: turns parse tree nodes into values and passes them to the engine."""
 
-    def __init__(self, random_strategy: RandomStrategy | None = None) -> None:
+    def __init__(self, random_strategy: RandomStrategy | None, limits: _ParserLimits) -> None:
         """
         Initialize the transformer and its engine.
 
         Args:
         ----
             random_strategy: Random strategy for every created die; library default if None
+            limits: Inclusive limits for this expression
 
         """
         super().__init__()
-        self.engine = DiceTransformationEngine(random_strategy)
+        self.engine = DiceTransformationEngine(random_strategy, limits)
 
     def start(self, items: list[ParsedRoll]) -> ParsedRoll:
         """Return the parsed expression."""
@@ -375,15 +410,32 @@ class DiceTransformer(Transformer[Token, ParsedRoll]):
 _PARSER: Final = Lark.open("dice_grammar.lark", rel_to=__file__, parser="lalr", maybe_placeholders=True)
 
 
-def parse_dice_notation(notation: str, random_strategy: RandomStrategy | None = None) -> ParsedRoll:
+def parse_dice_notation(  # noqa: PLR0913
+    notation: str,
+    random_strategy: RandomStrategy | None = None,
+    *,
+    max_dice_per_group: int = 100,
+    max_total_dice: int = 200,
+    max_sides: int = 1_000,
+    max_groups: int = 20,
+    max_modifier_abs: int = 1_000_000,
+) -> ParsedRoll:
     """
     Parse dice notation into a lazy :class:`ParsedRoll`.
+
+    The five limits are inclusive and must be non-negative integers.
 
     Args:
     ----
         notation: Notation string, e.g. ``"2d6+3"``, ``"4d6kh3+1d4"``, ``"1d20-1d4"``
         random_strategy: Random strategy for every die of the expression; library default if None.
             Passing a deterministic strategy makes the result reproducible (useful in tests).
+        max_dice_per_group: Maximum dice in a group before keep/drop (default 100)
+        max_total_dice: Maximum dice across all groups, including subtracted groups (default 200)
+        max_sides: Maximum sides per die (default 1,000)
+        max_groups: Maximum dice groups, excluding integer terms (default 20)
+        max_modifier_abs: Maximum absolute value of each integer term and of their final signed sum
+            (default 1,000,000)
 
     Returns:
     -------
@@ -392,7 +444,9 @@ def parse_dice_notation(notation: str, random_strategy: RandomStrategy | None = 
     Raises:
     ------
         lark.exceptions.LarkError: If the string doesn't match the notation grammar
-        ValueError: If the expression is invalid (e.g. ``0d6``, ``1d1``, ``4d6kh5``)
+        DiceLimitError: If the expression exceeds a configured limit
+        TypeError: If a limit is not an integer
+        ValueError: If a limit is negative or the expression is invalid (e.g. ``0d6``, ``1d1``, ``4d6kh5``)
 
     Example:
     -------
@@ -403,9 +457,12 @@ def parse_dice_notation(notation: str, random_strategy: RandomStrategy | None = 
         8
 
     """
+    limits = _ParserLimits(max_dice_per_group, max_total_dice, max_sides, max_groups, max_modifier_abs)
     tree = _PARSER.parse(notation)
     try:
-        return DiceTransformer(random_strategy).transform(tree)
+        parsed = DiceTransformer(random_strategy, limits).transform(tree)
     except VisitError as error:
         # Lark wraps exceptions raised inside transformer callbacks; surface the original one.
         raise error.orig_exc from None
+    limits.check("max_modifier_abs", abs(parsed.modifier))
+    return parsed

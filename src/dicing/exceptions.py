@@ -1,6 +1,17 @@
 """Custom exceptions for the dicing library, tailored for TRPG dice mechanics."""
 
 
+class DiceLimitError(ValueError):
+    """Raised when a dice expression exceeds a configured parser limit."""
+
+    def __init__(self, limit: str, actual: int, maximum: int) -> None:
+        """Store the parameter name, measured value and configured maximum."""
+        self.limit = limit
+        self.actual = actual
+        self.maximum = maximum
+        super().__init__(f"{limit} exceeded: {actual} > {maximum}")
+
+
 class DiceInvalidSidesError(ValueError):
     """
     Raised when dice sides are invalid (min >= max).

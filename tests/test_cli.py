@@ -73,6 +73,13 @@ def test_invalid_notation_exits_with_2(capsys: pytest.CaptureFixture[str], notat
     assert err.startswith("dicing: error: invalid notation")
 
 
+def test_parser_limit_exits_with_2(capsys: pytest.CaptureFixture[str]) -> None:
+    code, out, err = run(capsys, "101d6")
+    assert code == EXIT_INVALID_NOTATION
+    assert out == ""
+    assert "max_dice_per_group exceeded: 101 > 100" in err
+
+
 @pytest.mark.parametrize("argv", [["1d6", "--total", "--json"], ["1d6", "--times", "0"], []])
 def test_invalid_arguments_exit_with_2(argv: list[str]) -> None:
     with pytest.raises(SystemExit) as exit_info:

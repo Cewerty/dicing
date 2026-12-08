@@ -128,6 +128,30 @@ parse_dice_notation("2d20kh").roll()       # преимущество: коли�
 Для воспроизводимых результатов можно передать стратегию случайности, например `SeededRandomStrategy`
 (см. ниже): `parse_dice_notation("2d6+3", SeededRandomStrategy(42))`.
 
+Начиная с 0.5.0, парсер и CLI применяют следующие включительные пределы по умолчанию.
+
+| Параметр парсера | Предел |
+|---|---:|
+| `max_dice_per_group` | 100 кубиков в группе до `keep/drop` |
+| `max_total_dice` | 200 кубиков во всех группах, включая вычитаемые |
+| `max_sides` | 1 000 граней у каждого кубика |
+| `max_groups` | 20 групп кубиков |
+| `max_modifier_abs` | 1 000 000 по модулю для каждого целого слагаемого и их итоговой суммы с учётом знаков |
+
+Библиотека сообщает о превышении через `DiceLimitError`. Если рабочее выражение из 0.4.0
+превышало один из новых пределов, передайте нужное значение явно.
+
+```python
+from dicing import DiceLimitError, parse_dice_notation
+
+try:
+    parse_dice_notation("150d6")
+except DiceLimitError as error:
+    print(error.limit, error.actual, error.maximum)  # max_dice_per_group 150 100
+
+parse_dice_notation("150d6", max_dice_per_group=150)
+```
+
 ### DSL: арифметика как в нотации
 
 Операторы повторяют чтение нотации: число **слева** — количество кубиков, число **справа** — операция над результатом.
@@ -235,7 +259,7 @@ make docs        # документация Sphinx (uv sync --extra docs): https
 CI (GitHub Actions) на каждый push и pull request:
 
 - **линтинг и типы** — ruff, mypy и ty;
-- **тесты** на Python 3.10, 3.11, 3.12 и 3.13; покрытие со всех версий объединяется ([python-coverage-comment-action](https://github.com/py-cov-action/python-coverage-comment-action)): оно показывается бейджем выше и комментарием в каждом pull request, внешние сервисы и токены не нужны;
+- **тесты** на Python 3.10–3.14; покрытие со всех версий объединяется ([python-coverage-comment-action](https://github.com/py-cov-action/python-coverage-comment-action)): оно показывается бейджем выше и комментарием в каждом pull request, внешние сервисы и токены не нужны;
 - **документация** — Sphinx собирается на каждый pull request (предупреждения = ошибки) и публикуется на
   [GitHub Pages](https://cewerty.github.io/dicing/) после push в `main`;
 - **docstring'и** — отдельный workflow считает покрытие docstring'ами публичного API

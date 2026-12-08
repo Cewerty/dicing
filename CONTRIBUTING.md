@@ -74,7 +74,7 @@ GitHub Pages после push в `main` ([`docs.yaml`](.github/workflows/docs.yam
 
 Релизы полностью автоматические ([`.github/workflows/release.yaml`](.github/workflows/release.yaml)):
 
-1. Push в `main` → CI (линтинг, типы, тесты на Python 3.10–3.13, smoke-тест wheel).
+1. Push в `main` → CI (линтинг, типы, тесты на Python 3.10–3.14, smoke-тест wheel).
 2. Если CI зелёный, python-semantic-release смотрит на коммиты после последнего тега. Если среди них есть
    `feat`/`fix`/`perf`, он поднимает версию в `pyproject.toml`, обновляет `uv.lock` и `CHANGELOG.md`,
    делает коммит `chore(release): X.Y.Z`, ставит тег `vX.Y.Z` и создаёт GitHub Release со сборкой.

@@ -3,7 +3,14 @@ from hypothesis import example, given
 from hypothesis import strategies as st
 from lark.exceptions import LarkError
 
-from dicing import DiceInvalidAmountError, DiceInvalidSidesError, SeededRandomStrategy, parse_dice_notation
+from dicing import (
+    DiceInvalidAmountError,
+    DiceInvalidSidesError,
+    DiceLimitError,
+    SeededRandomStrategy,
+    parse_dice_notation,
+)
+from dicing.utils.parser import dice_parser
 
 from .support import DROP_CODES, KEEP_CODES, Expr, MaxRandom, MinRandom, expressions
 
@@ -77,6 +84,61 @@ def test_malformed_notation_raises_lark_error(text: str) -> None:
 def test_parsed_roll_is_lazy() -> None:
     parsed = parse_dice_notation("100d100")
     assert len({parsed.roll() for _ in range(20)}) > 1
+
+
+@pytest.mark.parametrize(
+    ("limit", "maximum", "at_limit", "over_limit"),
+    [
+        ("max_dice_per_group", 100, "100d6kl1", "101d6kl1"),
+        ("max_total_dice", 200, "100d6dl100-100d6", "100d6dl100-100d6+d6"),
+        ("max_sides", 1_000, "d1000", "d1001"),
+        ("max_groups", 20, "+".join(["d6"] * 20 + ["1"]), "+".join(["d6"] * 21)),
+        ("max_modifier_abs", 1_000_000, "d6-1000000", "d6-1000001"),
+    ],
+)
+def test_parser_limit_boundaries(limit: str, maximum: int, at_limit: str, over_limit: str) -> None:
+    parse_dice_notation(at_limit)
+    with pytest.raises(DiceLimitError) as error:
+        parse_dice_notation(over_limit)
+    assert (error.value.limit, error.value.actual, error.value.maximum) == (limit, maximum + 1, maximum)
+    parse_dice_notation(over_limit, None, **{limit: maximum + 1})
+    parse_dice_notation(at_limit)
+
+
+def test_count_limit_is_checked_before_creating_dice(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail_if_called(*args: object, **kwargs: object) -> None:
+        raise AssertionError("The parser called create_dice before checking the dice count")
+
+    monkeypatch.setattr(dice_parser, "create_dice", fail_if_called)
+    with pytest.raises(DiceLimitError) as error:
+        parse_dice_notation("1000000000d6")
+    assert error.value.limit == "max_dice_per_group"
+    assert error.value.actual == 1_000_000_000
+    assert isinstance(error.value, ValueError)
+
+
+@pytest.mark.parametrize("notation", ["11-11", "6+5", "0-6-5"])
+def test_modifier_limit_applies_to_terms_and_signed_sum(notation: str) -> None:
+    with pytest.raises(DiceLimitError) as error:
+        parse_dice_notation(notation, max_modifier_abs=10)
+    assert (error.value.limit, error.value.actual, error.value.maximum) == ("max_modifier_abs", 11, 10)
+
+
+def test_modifier_limit_allows_a_temporary_excess() -> None:
+    assert parse_dice_notation("6+5-1", max_modifier_abs=10).modifier == 10
+
+
+def test_zero_group_limit_allows_modifier_only() -> None:
+    assert parse_dice_notation("1", max_groups=0).modifier == 1
+    with pytest.raises(DiceLimitError, match="max_groups"):
+        parse_dice_notation("d6", max_groups=0)
+
+
+def test_invalid_limit_configuration() -> None:
+    with pytest.raises(ValueError, match="max_total_dice"):
+        parse_dice_notation("d6", max_total_dice=-1)
+    with pytest.raises(TypeError, match="max_sides"):
+        parse_dice_notation("d6", max_sides=True)
 
 
 @given(expressions(), st.integers(0, 2**32))
