@@ -1,3 +1,6 @@
+from collections.abc import Callable
+from copy import copy, deepcopy
+
 from dicing import Dice
 from dicing.strategies import DefaultRoll, DisadvantageRoll, AdvantageRoll, MultipleRoll, RollStrategy
 from typing import Hashable
@@ -26,6 +29,19 @@ def test_multiple_roll_cache(create_same_Multiple_Rolls: Tuple[MultipleRoll, Mul
     first: MultipleRoll = create_same_Multiple_Rolls[0]
     second: MultipleRoll = create_same_Multiple_Rolls[1]
     assert first is second
+
+
+@pytest.mark.parametrize("copier", [copy, deepcopy])
+def test_copy_preserves_multiple_roll_cache(copier: Callable[[MultipleRoll], MultipleRoll]) -> None:
+    single = MultipleRoll()
+    labels = {single: "single"}
+    triple = MultipleRoll(3)
+
+    copied = copier(triple)
+
+    assert single.times == 1
+    assert labels[single] == "single"
+    assert copied is triple
 
 
 def test_multiple_roll_is_hashable(create_same_Multiple_Rolls: Tuple[MultipleRoll, MultipleRoll]) -> None:
