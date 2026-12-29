@@ -291,6 +291,10 @@ class MultipleRoll:
         cls._instances[times] = self
         return self
 
+    def __getnewargs__(self) -> tuple[int]:
+        """Pass the roll count to __new__ so copies use the correct cache entry."""
+        return (self.times,)
+
     @classmethod
     def clear_instances(cls) -> None:
         """
